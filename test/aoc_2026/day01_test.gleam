@@ -25,7 +25,7 @@ const example =
 "
 
 pub fn part1_test() {
-  assert day01.part1(example) == 186276
+  assert day01.part1(example) == 186_276
 }
 
 pub fn part2_test() {
