@@ -1,4 +1,5 @@
 import aoc_2026
+import gleam/int
 import gleam/list
 import gleam/pair
 import gleam/string
@@ -9,9 +10,30 @@ pub fn main() {
 
 pub fn part1(input: String) -> Int {
   input
+  |> parse
+  |> total_distance
+}
+
+pub fn part2(input: String) -> Int {
+  input
+  |> parse
+  |> list.sort(by: farthest_first)
+  |> total_distance
+}
+
+fn farthest_first(a, b) {
+  int.compare(rank(a), rank(b))
+}
+
+fn parse(input) {
+  input
   |> string.trim
   |> string.to_graphemes
   |> list.map(index)
+}
+
+fn total_distance(targets) {
+  targets
   |> list.fold(#(0, 0), travel)
   |> pair.second
 }
@@ -21,8 +43,9 @@ fn travel(state, target) {
   #(target, total + distance(from: position, to: target))
 }
 
-pub fn part2(_input: String) -> Int {
-  todo
+// Visit order: r, v, b, g, y, o.
+fn rank(index) {
+  { 6 - index } % 6
 }
 
 fn index(color) {
