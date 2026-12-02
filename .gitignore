@@ -1,0 +1,5 @@
+/build
+.direnv
+erl_crash.dump
+# Puzzle inputs: Advent of Code asks that these are not shared
+input/

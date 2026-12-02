@@ -1,0 +1,8 @@
+[language-server.gleam]
+command = "gleam"
+args = ["lsp"]
+
+[[language]]
+name = "gleam"
+auto-format = true
+formatter = { command = "gleam", args = ["format", "--stdin"] }
