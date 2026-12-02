@@ -2,7 +2,8 @@ import aoc_2026
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option
+import gleam/pair
 import gleam/string
 
 pub fn main() {
@@ -10,34 +11,36 @@ pub fn main() {
 }
 
 pub fn part1(input: String) -> Int {
-  // identify the 3 most common IDs from the input list, multiply them
-  let assert Ok(container_ids) =
-    input
-    |> string.trim
-    |> string.split(on: "\n")
-    |> list.try_map(int.parse)
-
-  // construct a map of ID to count
-  let counts =
-    list.fold(container_ids, dict.new(), fn(acc, id) {
-      dict.upsert(acc, id, fn(n) {
-        case n {
-          Some(n) -> n + 1
-          None -> 1
-        }
-      })
-    })
-
-  // find the 3 IDs with the highest counts, and multiply them
-  counts
-  |> dict.to_list
-  |> list.sort(by: fn(a, b) { int.compare(b.1, a.1) })
-  |> list.take(3)
-  |> list.map(fn(entry) { entry.0 })
-  |> int.product
+  product_of_top3(input, by: fn(a, b) { int.compare(b.1, a.1) })
 }
 
 pub fn part2(input: String) -> Int {
-  let _ = input
-  todo as "day 1 part 2"
+  product_of_top3(input, by: fn(a, b) { int.compare(a.1, b.1) })
+}
+
+// Count each ID, sort the counts with `compare`, and multiply the first 3 IDs.
+fn product_of_top3(input, by compare) -> Int {
+  input
+  |> string.trim
+  |> string.split("\n")
+  |> list.map(parse_id)
+  |> list.fold(dict.new(), count_id)
+  |> dict.to_list
+  |> list.sort(by: compare)
+  |> list.take(3)
+  |> list.map(pair.first)
+  |> int.product
+}
+
+fn parse_id(line) {
+  let assert Ok(id) = int.parse(line)
+  id
+}
+
+fn count_id(counts, id) {
+  dict.upsert(counts, id, increment)
+}
+
+fn increment(n) {
+  option.unwrap(n, 0) + 1
 }

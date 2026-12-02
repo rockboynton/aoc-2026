@@ -29,5 +29,5 @@ pub fn part1_test() {
 }
 
 pub fn part2_test() {
-  assert day01.part2(example) == 0
+  assert day01.part2(example) == 193050
 }
