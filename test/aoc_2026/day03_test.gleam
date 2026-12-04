@@ -1,100 +1,153 @@
 import aoc_2026/day03
 
-const example = ""
+// Maps from the puzzle text, named by shape. Some maps appear in both parts.
 
-pub fn part1_one_square_test() {
-  assert day03.part1(
-      "#...#
+const corners =
+  "#...#
 .....
 .....
 .....
-#...#",
-    )
-    == 1
-  assert day03.part1(
-      ".#..#
+#...#"
+
+const inner_corners =
+  ".#..#
 .....
 .....
 .#..#
-.....",
-    )
-    == 1
-  assert day03.part1(
-      ".....
+....."
+
+const block =
+  ".....
 .....
 .##..
 .##..
-.....",
-    )
-    == 1
-  assert day03.part1(
-      "#.###
+....."
+
+// One square in part 1, and 5 squares once rotated squares count.
+const scattered =
+  "#.###
 .##.#
 ##.##
 .#.#.
-.##.#",
-    )
-    == 1
-}
+.##.#"
 
-pub fn part1_two_squares_test() {
-  assert day03.part1(
-      "#..#
+const pinched =
+  "#..#
 .##.
 .##.
-#..#",
-    )
-    == 2
-  assert day03.part1(
-      "#...#
+#..#"
+
+const corners_and_center =
+  "#...#
 .....
 ..#.#
 .....
-#.#.#",
-    )
-    == 2
-  assert day03.part1(
-      "#...#..
+#.#.#"
+
+const offset_pairs =
+  "#...#..
 .......
 ..#...#
 .......
 #...#..
 .......
-..#...#",
-    )
-    == 2
-  assert day03.part1(
-      ".##..
+..#...#"
+
+const two_blocks =
+  ".##..
 .##.#
 .....
 #.##.
-..##.",
-    )
-    == 2
-}
+..##."
 
-pub fn part1_five_squares_test() {
-  assert day03.part1(
-      "#.#.#
+const grid_of_nine =
+  "#.#.#
 .....
 #.#.#
 .....
-#.#.#",
-    )
-    == 5
-}
+#.#.#"
 
-pub fn part1_thirty_squares_test() {
-  assert day03.part1(
-      "#####
+const full_5x5 =
+  "#####
 #####
 #####
 #####
-#####",
-    )
-    == 30
+#####"
+
+const tilted =
+  ".#...
+....#
+.....
+#....
+...#."
+
+const diamond =
+  "..#..
+.....
+#...#
+.....
+..#.."
+
+const skewed =
+  "....#..
+.......
+#......
+.......
+......#
+.......
+..#...."
+
+const spaced_grid =
+  "#..#..#
+.......
+.......
+#..#..#
+.......
+.......
+#..#..#"
+
+const tilted_six =
+  "..#....
+....#..
+.#....#
+...#...
+#....#.
+..#....
+....#.."
+
+const full_7x7 =
+  "#######
+#######
+#######
+#######
+#######
+#######
+#######"
+
+pub fn part1_test() {
+  assert day03.part1(corners) == 1
+  assert day03.part1(inner_corners) == 1
+  assert day03.part1(block) == 1
+  assert day03.part1(scattered) == 1
+
+  assert day03.part1(pinched) == 2
+  assert day03.part1(corners_and_center) == 2
+  assert day03.part1(offset_pairs) == 2
+  assert day03.part1(two_blocks) == 2
+
+  assert day03.part1(grid_of_nine) == 5
+  assert day03.part1(full_5x5) == 30
 }
 
 pub fn part2_test() {
-  assert day03.part2(example) == 0
+  assert day03.part2(corners) == 1
+  assert day03.part2(tilted) == 1
+  assert day03.part2(diamond) == 1
+  assert day03.part2(skewed) == 1
+
+  assert day03.part2(spaced_grid) == 6
+  assert day03.part2(tilted_six) == 6
+
+  assert day03.part2(scattered) == 5
+  assert day03.part2(full_7x7) == 196
 }
