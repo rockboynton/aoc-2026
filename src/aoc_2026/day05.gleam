@@ -2,11 +2,15 @@ import aoc_2026
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/set.{type Set}
 import gleam/string
 
 pub fn main() {
   aoc_2026.run(5, part1, part2)
 }
+
+/// The screen shows at most four digits, so a value of 10,000 or more is too big.
+const screen_limit = 10_000
 
 type Button {
   Oct
@@ -47,11 +51,49 @@ pub fn part1(input: String) -> Int {
   |> int.sum
 }
 
+/// The screen shows at most four digits, so there are only 10,000 values.
+/// Search over values, not over sequences of presses.
 pub fn part2(input: String) -> Int {
   input
   |> parse
   |> result.lazy_unwrap(or: fn() { panic })
-  
+  |> reachable(seen: set.new(), frontier: [0])
+  |> set.to_list
+  |> int.sum
+}
+
+/// Every value reachable from the frontier. Each round presses every button on
+/// every new value, and keeps only the values that nothing reached before.
+fn reachable(
+  buttons: List(Button),
+  seen seen: Set(Int),
+  frontier frontier: List(Int),
+) -> Set(Int) {
+  case frontier {
+    [] -> seen
+    _ -> {
+      let new =
+        frontier
+        |> list.flat_map(press_all(buttons, _))
+        |> set.from_list
+        |> set.difference(seen)
+
+      reachable(buttons, set.union(seen, new), set.to_list(new))
+    }
+  }
+}
+
+/// The value that each button gives when it is pressed on its own.
+fn press_all(buttons: List(Button), value: Int) -> List(Int) {
+  list.map(buttons, press_within_limit(value, _))
+}
+
+/// Press a button. If the value would grow past four digits, nothing happens.
+fn press_within_limit(value: Int, button: Button) -> Int {
+  case press_button(value, button) {
+    pressed if pressed >= screen_limit -> value
+    pressed -> pressed
+  }
 }
 
 fn parse(input: String) -> Result(List(Button), Nil) {
