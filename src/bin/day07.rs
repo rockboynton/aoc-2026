@@ -1,6 +1,16 @@
-use std::{collections::HashMap, fs, str::FromStr};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    fs,
+    str::FromStr,
+};
 
 use anyhow::Context;
+use num_rational::BigRational;
+use num_traits::{ToPrimitive, Zero};
+use petgraph::{
+    graphmap::UnGraphMap,
+    visit::{Dfs, Walker},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Point {
@@ -86,7 +96,7 @@ fn parse_name(name: &str) -> anyhow::Result<LocationName> {
     Ok(name.to_owned())
 }
 
-struct LocationInstructions(HashMap<LocationName, LocationInstruction>);
+struct LocationInstructions(HashMap<LocationName, Vec<LocationInstruction>>);
 
 type LocationName = String;
 
@@ -108,7 +118,10 @@ impl FromStr for LocationInstructions {
                 let line_number = index + 1;
                 let (name, instruction) = parse_line(line)
                     .with_context(|| format!("invalid instruction on line {line_number}"))?;
-                instructions.insert(name, instruction);
+                instructions
+                    .entry(name)
+                    .or_insert_with(Vec::new)
+                    .push(instruction);
                 Ok(instructions)
             },
         )?;
@@ -121,6 +134,7 @@ impl LocationInstructions {
         let instruction = self
             .0
             .get(name)
+            .and_then(|instructions| instructions.last())
             .with_context(|| format!("location {name:?} not in instruction set"))?;
 
         match instruction {
@@ -135,6 +149,124 @@ impl LocationInstructions {
                 Ok(point.midpoint(other))
             }
         }
+    }
+
+    fn solve(&self, target: &str) -> anyhow::Result<Point> {
+        let mut dependencies = UnGraphMap::<_, ()>::new();
+        let mut equations = Vec::new();
+        for (name, instructions) in &self.0 {
+            let name = name.as_str();
+            dependencies.add_node(name);
+            for instruction in instructions {
+                let equation = instruction.equation(name);
+                for &other in equation.coefficients.keys().filter(|&&other| other != name) {
+                    dependencies.add_edge(name, other, ());
+                }
+                equations.push((name, equation));
+            }
+        }
+
+        anyhow::ensure!(
+            dependencies.contains_node(target),
+            "unknown location {target:?}"
+        );
+        let connected: HashSet<_> = Dfs::new(&dependencies, target)
+            .iter(&dependencies)
+            .collect();
+        let mut pivots = HashMap::new();
+        for (_, mut equation) in equations
+            .into_iter()
+            .filter(|(name, _)| connected.contains(name))
+        {
+            if let Some((variable, leading)) = equation.reduce(&pivots) {
+                // The pivot is implicit in the stored row, with coefficient 1.
+                equation.coefficients.retain(|_, value| !value.is_zero());
+                for value in equation
+                    .coefficients
+                    .values_mut()
+                    .chain(&mut equation.constant)
+                {
+                    *value /= &leading;
+                }
+                pivots.insert(variable, equation);
+            } else {
+                anyhow::ensure!(
+                    equation.constant.iter().all(Zero::is_zero),
+                    "inconsistent instructions for {target:?}"
+                );
+            }
+        }
+
+        // Substitute into the expression for the target until only its coordinates remain.
+        let mut query = Equation::new(&[(target, 1)], [0, 0]);
+        anyhow::ensure!(
+            query.reduce(&pivots).is_none(),
+            "location {target:?} is underdetermined"
+        );
+        let [x, y] = query.constant.map(|value| {
+            anyhow::ensure!(
+                value.is_integer(),
+                "location {target:?} has fractional coordinates"
+            );
+            value
+                .to_integer()
+                .to_i64()
+                .context("coordinate out of range")
+        });
+        Ok(Point { x: x?, y: y? })
+    }
+}
+
+impl LocationInstruction {
+    fn equation<'a>(&'a self, name: &'a str) -> Equation<'a> {
+        match self {
+            Self::Exact(point) => Equation::new(&[(name, 1)], [point.x, point.y]),
+            Self::Offset(offset, from) => {
+                Equation::new(&[(name, 1), (from, -1)], [offset.delta_x, offset.delta_y])
+            }
+            Self::Between(first, second) => {
+                Equation::new(&[(name, 2), (first, -1), (second, -1)], [0, 0])
+            }
+        }
+    }
+}
+
+struct Equation<'a> {
+    coefficients: BTreeMap<&'a str, BigRational>,
+    // The coefficient terms plus this constant sum to zero.
+    constant: [BigRational; 2],
+}
+
+impl<'a> Equation<'a> {
+    fn new(terms: &[(&'a str, i64)], rhs: [i64; 2]) -> Self {
+        let mut coefficients = BTreeMap::<_, BigRational>::new();
+        for &(name, coefficient) in terms {
+            *coefficients.entry(name).or_default() += BigRational::from_integer(coefficient.into());
+        }
+        coefficients.retain(|_, value| !value.is_zero());
+        Self {
+            coefficients,
+            constant: rhs.map(|value| -BigRational::from_integer(value.into())),
+        }
+    }
+
+    /// Eliminate known pivots and take out the first remaining nonzero term.
+    fn reduce(&mut self, pivots: &HashMap<&'a str, Self>) -> Option<(&'a str, BigRational)> {
+        while let Some((name, scale)) = self.coefficients.pop_first() {
+            if scale.is_zero() {
+                continue;
+            }
+            let Some(pivot) = pivots.get(name) else {
+                return Some((name, scale));
+            };
+            for (&name, value) in &pivot.coefficients {
+                *self.coefficients.entry(name).or_default() -= value * &scale;
+            }
+            for (constant, value) in self.constant.iter_mut().zip(&pivot.constant) {
+                *constant -= value * &scale;
+            }
+        }
+        None
     }
 }
 
@@ -153,7 +285,7 @@ fn part1(location_instructions: &LocationInstructions) -> anyhow::Result<Point> 
 }
 
 fn part2(location_instructions: &LocationInstructions) -> anyhow::Result<Point> {
-    location_instructions.resolve("X")
+    location_instructions.solve("X")
 }
 
 #[cfg(test)]
@@ -182,8 +314,8 @@ D is between E and B
             .parse::<LocationInstructions>()
             .unwrap();
         assert!(matches!(
-            instructions.0.get("SHOVEL"),
-            Some(LocationInstruction::Offset(Offset { delta_x: -2, delta_y: -8 }, from))
+            instructions.0.get("SHOVEL").map(Vec::as_slice),
+            Some([LocationInstruction::Offset(Offset { delta_x: -2, delta_y: -8 }, from)])
                 if from == "BASE"
         ));
     }
@@ -192,8 +324,8 @@ D is between E and B
     fn parser_preserves_midpoint_references() {
         let instructions = EXAMPLE.parse::<LocationInstructions>().unwrap();
         assert!(matches!(
-            instructions.0.get("SHOVEL"),
-            Some(LocationInstruction::Between(first, second)) if first == "F" && second == "C"
+            instructions.0.get("SHOVEL").map(Vec::as_slice),
+            Some([LocationInstruction::Between(first, second)]) if first == "F" && second == "C"
         ));
     }
 
@@ -235,5 +367,31 @@ SHOVEL is at 5,8
 ";
         let instructions = input.parse::<LocationInstructions>().unwrap();
         assert_eq!(part2(&instructions).unwrap(), Point { x: 14, y: 23 });
+    }
+
+    #[test]
+    fn part2_finds_x_even_when_neither_endpoint_is_known() {
+        let input = "\
+X is between LEFT and RIGHT
+LEFTSHIFTED is +2,-2 from LEFT
+RIGHTSHIFTED is -2,+2 from RIGHT
+ANCHOR is between LEFTSHIFTED and RIGHTSHIFTED
+ANCHOR is at 10,20
+UNRELATED is at 1,1
+UNRELATED is at 2,2
+";
+        let instructions = input.parse::<LocationInstructions>().unwrap();
+        assert_eq!(part2(&instructions).unwrap(), Point { x: 10, y: 20 });
+    }
+
+    #[test]
+    fn part2_reports_an_underdetermined_location() {
+        let instructions = "X is between LEFT and RIGHT\nLEFT is at 12,20"
+            .parse::<LocationInstructions>()
+            .unwrap();
+        assert_eq!(
+            part2(&instructions).unwrap_err().to_string(),
+            "location \"X\" is underdetermined"
+        );
     }
 }
